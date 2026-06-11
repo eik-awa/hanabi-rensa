@@ -1,0 +1,18 @@
+{
+  "name": "hanabi-rensa",
+  "version": "1.0.0",
+  "description": "花火連鎖 HANABI RENSA — iOS App",
+  "scripts": {
+    "sync": "cap sync",
+    "open:ios": "cap open ios",
+    "build:ios": "cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/ios": "^6.1.0",
+    "@capacitor-community/admob": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

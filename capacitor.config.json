@@ -1,0 +1,16 @@
+{
+  "appId": "com.yourname.hanabirensa",
+  "appName": "花火連鎖",
+  "webDir": "www",
+  "ios": {
+    "preferredContentMode": "mobile",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "contentInset": "always"
+  },
+  "plugins": {
+    "AdMob": {
+      "appId": "YOUR_ADMOB_IOS_APP_ID"
+    }
+  }
+}

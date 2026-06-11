@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>花火連鎖 — HANABI RENSA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --night:#070512;
+    --night2:#0d0a24;
+    --blue:#4dd8ff;
+    --red:#ff3d6e;
+    --purple:#b06bff;
+    --gold:#ffd166;
+    --ink:#e9e4ff;
+    --dim:#8d86b8;
+    --ad-height:0px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  html,body{height:100%;overflow:hidden;background:var(--night)}
+  body{
+    font-family:'Zen Kaku Gothic New',sans-serif;color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+    background:var(--night);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  #stage{
+    position:relative;width:100%;
+    height:calc(100% - var(--ad-height));
+    max-width:900px;
+    max-height:calc(100vh - var(--ad-height));
+    background:var(--night);
+  }
+  canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:absolute;top:0;left:0;right:0;
+    display:flex;justify-content:space-between;align-items:flex-start;
+    padding:14px 18px;padding-top:max(14px,env(safe-area-inset-top));
+    pointer-events:none;z-index:5;
+  }
+  .hud-block{display:flex;flex-direction:column;gap:2px}
+  .hud-label{
+    font-size:10px;letter-spacing:.25em;color:var(--dim);
+    text-transform:uppercase;font-weight:700;
+  }
+  .hud-value{
+    font-family:'DotGothic16',monospace;font-size:26px;line-height:1;
+    color:var(--ink);text-shadow:0 0 12px rgba(176,107,255,.8);
+  }
+  #score-v{color:var(--gold);text-shadow:0 0 14px rgba(255,209,102,.7)}
+  #shots{display:flex;gap:6px;margin-top:4px}
+  .shot{
+    width:10px;height:22px;border-radius:5px 5px 2px 2px;
+    background:linear-gradient(180deg,var(--red),var(--purple));
+    box-shadow:0 0 8px rgba(255,61,110,.8);
+    transition:opacity .3s,transform .3s;
+  }
+  .shot.used{opacity:.14;box-shadow:none;transform:scale(.85)}
+  #gauge-wrap{width:130px}
+  #gauge{
+    height:8px;border-radius:4px;margin-top:6px;overflow:hidden;
+    background:rgba(141,134,184,.18);
+    outline:1px solid rgba(141,134,184,.25);
+  }
+  #gauge-fill{
+    height:100%;width:0%;border-radius:4px;
+    background:linear-gradient(90deg,var(--blue),var(--purple),var(--red));
+    box-shadow:0 0 10px rgba(77,216,255,.8);
+    transition:width .45s cubic-bezier(.22,1,.36,1);
+  }
+  #gauge-text{font-family:'DotGothic16',monospace;font-size:13px;color:var(--dim);margin-top:4px;text-align:right}
+
+  /* ---------- combo ---------- */
+  #combo{
+    position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(.6);
+    font-family:'DotGothic16',monospace;font-size:54px;color:var(--gold);
+    text-shadow:0 0 22px rgba(255,209,102,.9),0 0 60px rgba(255,61,110,.5);
+    opacity:0;pointer-events:none;z-index:6;
+  }
+  #combo.pop{animation:comboPop .8s cubic-bezier(.18,1.4,.4,1) forwards}
+  @keyframes comboPop{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}
+    18%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}
+    32%{transform:translate(-50%,-50%) scale(1)}
+    75%{opacity:1}
+    100%{opacity:0;transform:translate(-50%,-58%) scale(1.02)}
+  }
+
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute;inset:0;z-index:10;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 60%,rgba(13,10,36,.82),rgba(7,5,18,.94));
+    backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;transition:opacity .5s;
+    text-align:center;
+    padding:clamp(12px,3vh,22px) 20px;
+    padding-top:max(clamp(8px,1.5vh,16px),env(safe-area-inset-top));
+    padding-bottom:max(clamp(14px,3vh,22px),env(safe-area-inset-bottom));
+  }
+  #ov-start{
+    justify-content:center;
+    gap:clamp(6px,1.4vh,14px);
+  }
+  .overlay.show{opacity:1;pointer-events:auto}
+  .vtitle{
+    font-family:'Shippori Mincho B1',serif;font-weight:800;
+    writing-mode:vertical-rl;font-size:clamp(44px,8.5vmin,80px);
+    letter-spacing:.16em;line-height:1;
+    white-space:nowrap;
+    background:linear-gradient(180deg,var(--blue) 0%,var(--purple) 48%,var(--red) 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(176,107,255,.55));
+    margin:0;
+  }
+  .subtitle{
+    font-size:clamp(10px,1.1vh,11px);letter-spacing:.5em;color:var(--dim);
+    text-transform:uppercase;font-weight:700;margin:0;
+  }
+  .rules{
+    max-width:420px;font-size:clamp(12px,1.55vh,13.5px);line-height:1.7;color:var(--ink);
+    margin:0;
+  }
+  .rules b{font-weight:700}
+  .c-blue{color:var(--blue)} .c-red{color:var(--red)} .c-purple{color:var(--purple)} .c-gold{color:var(--gold)}
+  .btn{
+    font-family:'Zen Kaku Gothic New',sans-serif;font-weight:700;
+    font-size:15px;letter-spacing:.3em;text-indent:.3em;
+    color:var(--ink);background:transparent;cursor:pointer;
+    border:1px solid rgba(176,107,255,.55);border-radius:999px;
+    padding:14px 44px;position:relative;overflow:hidden;
+    transition:box-shadow .3s,border-color .3s,transform .15s;
+  }
+  .btn:hover{border-color:var(--blue);box-shadow:0 0 24px rgba(77,216,255,.45),inset 0 0 18px rgba(77,216,255,.12)}
+  .btn:active{transform:scale(.96)}
+  .btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  .result-big{
+    font-family:'Shippori Mincho B1',serif;font-weight:800;
+    font-size:clamp(40px,8vmin,64px);letter-spacing:.1em;margin-bottom:8px;
+  }
+  .result-big.clear{
+    background:linear-gradient(135deg,var(--gold),var(--red));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 24px rgba(255,209,102,.5));
+  }
+  .result-big.fail{color:var(--dim)}
+  .result-stats{
+    font-family:'DotGothic16',monospace;font-size:16px;color:var(--ink);
+    line-height:2;margin-bottom:28px;
+  }
+  .hint{font-size:clamp(10px,1.15vh,11px);color:var(--dim);letter-spacing:.12em;line-height:1.55;margin:0}
+
+  /* ---------- stage select ---------- */
+  .ov-title{
+    font-family:'Shippori Mincho B1',serif;font-weight:800;
+    font-size:clamp(26px,5vmin,38px);letter-spacing:.3em;text-indent:.3em;
+    margin-bottom:26px;
+    background:linear-gradient(135deg,var(--blue),var(--purple));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 18px rgba(176,107,255,.5));
+  }
+  #ov-stages{justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top))}
+  #ov-stages .ov-title{flex-shrink:0;margin-top:8px}
+  #ov-stages .btn-row{flex-shrink:0;padding:14px 0 8px;background:linear-gradient(180deg,rgba(7,5,18,0),rgba(7,5,18,.85) 40%)}
+  .stage-scroll{
+    flex:1 1 auto;min-height:0;width:100%;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;
+    display:flex;justify-content:center;align-items:flex-start;
+    padding:4px 8px 24px;
+  }
+  #stage-grid{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:22px 26px;
+    max-width:420px;width:100%;
+  }
+  .stage-node{
+    position:relative;width:64px;height:64px;border-radius:50%;
+    background:radial-gradient(circle at 38% 35%, rgba(255,255,255,.25), transparent 40%),
+               radial-gradient(circle, rgba(77,216,255,.35), rgba(176,107,255,.12) 60%, transparent 75%);
+    border:1px solid rgba(176,107,255,.6);
+    color:var(--ink);cursor:pointer;
+    font-family:'DotGothic16',monospace;font-size:20px;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .15s, box-shadow .3s;
+  }
+  .stage-node::before{
+    content:'';position:absolute;inset:-7px;border-radius:50%;
+    border:2px dashed rgba(77,216,255,.45);
+    animation:ringSpin 14s linear infinite;
+  }
+  .stage-node:hover{transform:scale(1.1);box-shadow:0 0 26px rgba(77,216,255,.55)}
+  .stage-node:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+  .stage-node.bonus{
+    background:radial-gradient(circle at 38% 35%, rgba(255,255,255,.3), transparent 40%),
+               radial-gradient(circle, rgba(255,209,102,.5), rgba(255,61,110,.18) 60%, transparent 75%);
+    border-color:rgba(255,209,102,.8);
+  }
+  .stage-node.bonus::before{border-color:rgba(255,209,102,.6);animation-duration:6s}
+  .stage-node.bonus::after{
+    content:'★';position:absolute;top:-13px;right:-7px;font-size:13px;color:var(--gold);
+    text-shadow:0 0 8px rgba(255,209,102,.9);
+  }
+  .stage-node.locked{
+    cursor:default;filter:grayscale(1) brightness(.5);
+    border-color:rgba(141,134,184,.3);
+  }
+  .stage-node.locked::before{animation:none;border-color:rgba(141,134,184,.2)}
+  .stage-node.locked:hover{transform:none;box-shadow:none}
+  .stage-node.cur{box-shadow:0 0 22px rgba(255,209,102,.7);border-color:var(--gold)}
+  @keyframes ringSpin{to{transform:rotate(360deg)}}
+  .btn.ghost{border-color:rgba(141,134,184,.4);font-size:12px;padding:10px 30px}
+  .btn-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+
+  /* ---------- bonus banner ---------- */
+  #bonus-banner{
+    position:absolute;top:22%;left:50%;transform:translateX(-50%) scale(.7);
+    font-family:'Shippori Mincho B1',serif;font-weight:800;
+    font-size:clamp(30px,7vmin,52px);letter-spacing:.25em;text-indent:.25em;
+    white-space:nowrap;
+    background:linear-gradient(90deg,var(--gold),var(--red),var(--gold));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(255,209,102,.8));
+    opacity:0;pointer-events:none;z-index:6;
+  }
+  #bonus-banner.show{animation:bannerIn 2.2s cubic-bezier(.18,1.2,.4,1) forwards}
+  @keyframes bannerIn{
+    0%{opacity:0;transform:translateX(-50%) scale(.6)}
+    15%{opacity:1;transform:translateX(-50%) scale(1.08)}
+    28%{transform:translateX(-50%) scale(1)}
+    80%{opacity:1}
+    100%{opacity:0;transform:translateX(-50%) scale(1.02)}
+  }
+
+  /* ---------- settings ---------- */
+  #btn-settings{
+    position:absolute;bottom:max(12px,calc(env(safe-area-inset-bottom) + 12px));right:12px;z-index:7;
+    width:42px;height:42px;border-radius:50%;
+    border:1px solid rgba(176,107,255,.5);background:rgba(13,10,36,.6);
+    display:flex;align-items:center;justify-content:center;
+    color:var(--ink);font-size:20px;cursor:pointer;
+    -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+    transition:transform .15s, box-shadow .25s, border-color .25s;
+  }
+  #btn-settings:active{transform:scale(.92)}
+  #btn-settings:hover{box-shadow:0 0 16px rgba(77,216,255,.4);border-color:var(--blue)}
+  #ov-settings .settings-list{
+    display:flex;flex-direction:column;gap:14px;margin:8px 0 22px;
+    min-width:280px;
+  }
+  .setting-row{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:12px 16px;border-radius:14px;
+    background:rgba(176,107,255,.08);border:1px solid rgba(176,107,255,.25);
+    font-size:14px;letter-spacing:.06em;
+  }
+  .setting-row .label{flex-shrink:0;min-width:62px;text-align:left}
+  .slider{
+    -webkit-appearance:none;appearance:none;
+    flex:1;height:6px;border-radius:3px;
+    background:linear-gradient(90deg, var(--blue) 0%, var(--purple) var(--p,50%), rgba(141,134,184,.25) var(--p,50%));
+    outline:none;cursor:pointer;margin:0;
+  }
+  .slider::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:22px;height:22px;border-radius:50%;
+    background:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.7);
+    cursor:pointer;border:none;
+  }
+  .slider::-moz-range-thumb{
+    width:22px;height:22px;border-radius:50%;
+    background:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.7);
+    cursor:pointer;border:none;
+  }
+  .slider-val{
+    font-family:'DotGothic16',monospace;font-size:13px;color:var(--gold);
+    min-width:36px;text-align:right;flex-shrink:0;
+  }
+
+  @media (max-width:520px){
+    .rules{font-size:12.5px}
+    .hud-value{font-size:21px}
+    #gauge-wrap{width:96px}
+  }
+  @media (max-height:620px){
+    .rules{line-height:1.55}
+    #ov-start{gap:6px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #combo.pop{animation-duration:.01s}
+    .overlay{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div id="hud">
+    <div class="hud-block">
+      <span class="hud-label">Level</span>
+      <span class="hud-value" id="level-v">1</span>
+      <div id="shots"></div>
+    </div>
+    <div class="hud-block" style="align-items:center">
+      <span class="hud-label">Score</span>
+      <span class="hud-value" id="score-v">0</span>
+    </div>
+    <div class="hud-block" id="gauge-wrap" style="align-items:flex-end">
+      <span class="hud-label">Target</span>
+      <div id="gauge" style="width:100%"><div id="gauge-fill"></div></div>
+      <span id="gauge-text">0 / 0</span>
+    </div>
+  </div>
+
+  <div id="combo"></div>
+  <div id="bonus-banner">BONUS 乱れ打ち</div>
+
+  <button id="btn-settings" aria-label="設定">⚙</button>
+
+  <!-- start screen -->
+  <div class="overlay show" id="ov-start">
+    <div class="vtitle">花火連鎖</div>
+    <div class="subtitle">Hanabi Rensa</div>
+    <div class="rules">
+      夜空を漂う灯りを<b>タップ</b>して花火を打ち上げる。<br>
+      弾けた花火は近くの灯りに<b>連鎖</b>する——<br>
+      <b class="c-gold">大きな玉</b>ほど爆風が広く、<b class="c-blue">同じ色</b>への連鎖は<br>
+      爆発が膨らみ得点も<b class="c-gold">2倍</b>。連鎖は遠くへ届くほど弱まる。<br>
+      限られた打ち上げ数で、目標数を撃ち抜け。<br>
+      <b class="c-gold">★ボーナスステージ</b>は時間内なら<b>撃ち放題</b>。
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="btn-start">打ち上げ開始</button>
+      <button class="btn ghost" id="btn-stages">ステージ一覧</button>
+    </div>
+    <div class="hint">ヒント：大玉のそばに同色が集まる瞬間が最大のチャンス。</div>
+  </div>
+
+  <!-- stage select -->
+  <div class="overlay" id="ov-stages">
+    <div class="ov-title">夜空の番付</div>
+    <div class="stage-scroll">
+      <div id="stage-grid"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" id="btn-stages-back">戻る</button>
+      <button class="btn ghost" id="btn-stages-home">タイトルへ</button>
+    </div>
+  </div>
+
+  <!-- settings -->
+  <div class="overlay" id="ov-settings">
+    <div class="ov-title">設定</div>
+    <div class="settings-list">
+      <div class="setting-row">
+        <span class="label">BGM</span>
+        <input type="range" class="slider" id="sl-bgm" min="0" max="100" value="45" aria-label="BGM音量">
+        <span class="slider-val" id="vl-bgm">45</span>
+      </div>
+      <div class="setting-row">
+        <span class="label">効果音</span>
+        <input type="range" class="slider" id="sl-sfx" min="0" max="100" value="80" aria-label="効果音音量">
+        <span class="slider-val" id="vl-sfx">80</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" id="btn-settings-close">閉じる</button>
+      <button class="btn ghost" id="btn-settings-home">タイトルへ</button>
+    </div>
+  </div>
+
+  <!-- level result -->
+  <div class="overlay" id="ov-result">
+    <div class="result-big" id="result-title">大成功</div>
+    <div class="result-stats" id="result-stats"></div>
+    <div class="btn-row">
+      <button class="btn" id="btn-next">次へ</button>
+      <button class="btn ghost" id="btn-result-stages">ステージ一覧</button>
+      <button class="btn ghost" id="btn-result-home">タイトルへ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+let W=0, H=0, DPR=1;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- audio ----------
+// 設定 (localStorageで永続化) — 0〜100の音量
+const settings = {
+  bgmVol: Math.max(0, Math.min(100, parseInt(localStorage.getItem('opt.bgmVol') ?? '45', 10) || 0)),
+  sfxVol: Math.max(0, Math.min(100, parseInt(localStorage.getItem('opt.sfxVol') ?? '80', 10) || 0)),
+};
+function saveSettings(){
+  localStorage.setItem('opt.bgmVol', String(settings.bgmVol));
+  localStorage.setItem('opt.sfxVol', String(settings.sfxVol));
+}
+
+// BGM: HTMLAudioElement (ループ再生)
+const bgm = new Audio('Midnight_Matsuri.mp3');
+bgm.preload = 'auto';
+bgm.loop = true;
+bgm.volume = settings.bgmVol / 100;
+bgm.setAttribute('playsinline','');
+bgm.setAttribute('webkit-playsinline','');
+bgm.load();
+
+// SFX: Web Audio API (低レイテンシ)
+let audioCtx = null;
+let sfxGain = null;
+const sfxBuffers = {};
+let audioUnlocked = false;
+let audioStarted = false;
+
+function initAudioCtx(){
+  if(audioCtx) return;
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    sfxGain = audioCtx.createGain();
+    sfxGain.gain.value = settings.sfxVol / 100;
+    sfxGain.connect(audioCtx.destination);
+    loadSfxBuffer('one', 'hanabi_one.mp3');
+    loadSfxBuffer('rensa', 'hanabi_rensa.mp3');
+  }catch(_){ audioCtx = null; }
+}
+function loadSfxBuffer(name, url){
+  fetch(url)
+    .then(r => r.arrayBuffer())
+    .then(ab => audioCtx.decodeAudioData(ab,
+      buf => { sfxBuffers[name] = buf; },
+      _ => {}))
+    .catch(()=>{});
+}
+function playSfx(name){
+  if(!audioCtx || !sfxBuffers[name] || settings.sfxVol <= 0) return null;
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  const src = audioCtx.createBufferSource();
+  src.buffer = sfxBuffers[name];
+  const gain = audioCtx.createGain();
+  gain.gain.value = 1;
+  src.connect(gain).connect(sfxGain);
+  src.start(0);
+  return {src, gain};
+}
+function fadeOutSfxNode(node, durationSec){
+  if(!node || !audioCtx) return;
+  try{
+    const now = audioCtx.currentTime;
+    const cur = node.gain.gain.value;
+    node.gain.gain.cancelScheduledValues(now);
+    node.gain.gain.setValueAtTime(cur, now);
+    node.gain.gain.linearRampToValueAtTime(0.0001, now + durationSec);
+    setTimeout(()=>{ try{ node.src.stop(); }catch(_){ } }, durationSec*1000 + 60);
+  }catch(_){}
+}
+
+// 連鎖検出: 5発以上消えたら「rensa」に切替、それ未満は「one」のみ
+let chainPopCount = 0;
+let chainEndTimer = null;
+let currentOneNode = null;
+let currentRensaNode = null;
+const CHAIN_WINDOW_MS = 500;
+const RENSA_THRESHOLD = 5;
+const ONE_FADE_FAST = 0.05;
+const RENSA_FADE_OUT = 0.45;
+
+function playChainSfx(){
+  chainPopCount++;
+  if(chainPopCount === 1){
+    currentOneNode = playSfx('one');
+  }else if(chainPopCount === RENSA_THRESHOLD){
+    if(currentOneNode){ fadeOutSfxNode(currentOneNode, ONE_FADE_FAST); currentOneNode = null; }
+    if(currentRensaNode){ fadeOutSfxNode(currentRensaNode, ONE_FADE_FAST); }
+    currentRensaNode = playSfx('rensa');
+  }
+  clearTimeout(chainEndTimer);
+  chainEndTimer = setTimeout(()=>{
+    chainPopCount = 0;
+    currentOneNode = null;
+    if(currentRensaNode){
+      fadeOutSfxNode(currentRensaNode, RENSA_FADE_OUT);
+      currentRensaNode = null;
+    }
+  }, CHAIN_WINDOW_MS);
+}
+
+// ステージ切替などで全SFXを止める
+function stopAllSfx(fadeSec){
+  const d = fadeSec ?? 0.2;
+  if(currentOneNode){ fadeOutSfxNode(currentOneNode, d); currentOneNode = null; }
+  if(currentRensaNode){ fadeOutSfxNode(currentRensaNode, d); currentRensaNode = null; }
+  clearTimeout(chainEndTimer);
+  chainPopCount = 0;
+}
+
+function applyBGMVolume(){
+  bgm.volume = settings.bgmVol / 100;
+  if(settings.bgmVol === 0){
+    try{ bgm.pause(); }catch(_){}
+  }else if(audioStarted && bgm.paused){
+    const p = bgm.play(); if(p && p.catch) p.catch(()=>{});
+  }
+}
+function applySfxVolume(){
+  if(sfxGain) sfxGain.gain.value = settings.sfxVol / 100;
+}
+
+function startBGM(){
+  if(settings.bgmVol <= 0) return;
+  if(audioStarted){
+    if(bgm.paused){
+      const p = bgm.play(); if(p && p.catch) p.catch(()=>{});
+    }
+    return;
+  }
+  audioStarted = true;
+  bgm.muted = false;
+  try{ bgm.currentTime = 0; }catch(_){}
+  const p = bgm.play();
+  if(p && p.catch) p.catch(()=>{ audioStarted = false; });
+}
+
+// iOSオーディオロック解除: AudioContext起動 + BGMも一度muteで触る
+function unlockAudio(){
+  if(audioUnlocked) return;
+  audioUnlocked = true;
+  initAudioCtx();
+  if(audioCtx && audioCtx.state === 'suspended'){
+    audioCtx.resume().catch(()=>{});
+  }
+  try{
+    bgm.muted = true;
+    const p = bgm.play();
+    if(p && p.then){
+      p.then(()=>{ bgm.pause(); bgm.currentTime = 0; bgm.muted = false; })
+       .catch(()=>{ bgm.muted = false; });
+    }
+  }catch(_){}
+}
+function firstInteractionHandler(){
+  unlockAudio();
+  ['pointerdown','touchstart','click','keydown'].forEach(ev =>
+    document.removeEventListener(ev, firstInteractionHandler, true));
+}
+['pointerdown','touchstart','click','keydown'].forEach(ev =>
+  document.addEventListener(ev, firstInteractionHandler, {capture:true, passive:true}));
+
+function resize(){
+  DPR = Math.min(devicePixelRatio||1, 2);
+  W = stage.clientWidth; H = stage.clientHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- palette ----------
+const COLORS = [
+  {name:'blue',   hex:'#4dd8ff', rgb:[77,216,255]},
+  {name:'red',    hex:'#ff3d6e', rgb:[255,61,110]},
+  {name:'purple', hex:'#b06bff', rgb:[176,107,255]},
+];
+
+// ---------- state ----------
+const S = {
+  mode:'idle',          // idle | play | resolving | over
+  level:1, score:0, unlocked:1,
+  shotsMax:3, shotsLeft:3,
+  isBonus:false, bonusTime:0, bonusMax:1, blastScale:1,
+  orbs:[], rockets:[], blasts:[], sparks:[], floaters:[], stars:[],
+  popped:0, total:0, target:0,
+  chainDepthMax:0, levelScore:0,
+  flash:0, shake:0,
+};
+const isBonusLv = lv => lv % 4 === 0;
+function visibleStageCount(){ return Math.max(20, S.unlocked + 12); }
+
+// ---------- stars ----------
+function makeStars(){
+  S.stars = [];
+  const n = Math.floor(W*H/9000);
+  for(let i=0;i<n;i++){
+    S.stars.push({x:Math.random()*W, y:Math.random()*H*0.82,
+      r:Math.random()*1.1+0.3, tw:Math.random()*Math.PI*2, sp:0.4+Math.random()});
+  }
+}
+makeStars();
+addEventListener('resize', makeStars);
+
+// ---------- orbs (drifting lanterns) ----------
+function jitterRGB(rgb){
+  const j = ()=> (Math.random()-.5)*70;
+  return rgb.map(v=>Math.max(30,Math.min(255, v + j())));
+}
+function spawnOrbs(n, minDist=42){
+  S.orbs = [];
+  let guard = 0;
+  while(S.orbs.length < n && guard++ < n*40){
+    const x = 20 + Math.random()*(W-40);
+    const y = H*0.08 + Math.random()*H*0.66;
+    if(S.orbs.some(o=>{const dx=o.x-x,dy=o.y-y;return dx*dx+dy*dy < minDist*minDist;})) continue;
+    const c = COLORS[Math.floor(Math.random()*3)];
+    const big = Math.random()<0.18;
+    S.orbs.push({
+      x, y,
+      vx:(Math.random()-.5)*0.4,
+      vy:(Math.random()-.5)*0.26 - 0.04,
+      r: big ? 11+Math.random()*4 : 4+Math.random()*5,
+      c, rgb: jitterRGB(c.rgb),
+      bright: 0.55 + Math.random()*0.65,
+      twS: 0.8 + Math.random()*2.4,
+      phase: Math.random()*Math.PI*2,
+      alive:true, fuse:-1, chainDepth:0, sameColor:false,
+    });
+  }
+  S.total = S.orbs.length; S.popped = 0;
+}
+
+// ---------- level config ----------
+function levelConfig(lv){
+  if(isBonusLv(lv)){
+    return {orbs:Math.min(90+lv,160), shots:Infinity, target:0, minDist:22,
+            blastScale:1.3, bonus:true, time:Math.max(7, 12 - Math.floor(lv/8))};
+  }
+  if(lv===1){
+    return {orbs:46, shots:5, target:20, minDist:26, blastScale:1.35, bonus:false};
+  }
+  const orbs   = Math.min(16 + lv*5, 110);
+  const shots  = Math.max(5 - Math.floor((lv-1)/3), 2);
+  const ratio  = Math.min(0.48 + lv*0.022, 0.95);
+  const minDist = Math.max(32, 42 - lv*0.3);
+  const blastScale = Math.max(0.65, 1 - Math.max(0, lv-12)*0.012);
+  return {orbs, shots, target: Math.ceil(orbs*ratio),
+          minDist, blastScale, bonus:false};
+}
+
+function startLevel(){
+  stopAllSfx(0.15);
+  const cfg = levelConfig(S.level);
+  spawnOrbs(cfg.orbs, cfg.minDist);
+  S.shotsMax = cfg.shots; S.shotsLeft = cfg.shots;
+  S.target = cfg.target;
+  S.isBonus = cfg.bonus;
+  S.blastScale = cfg.blastScale;
+  S.bonusMax = cfg.time || 1;
+  S.bonusTime = cfg.time ? cfg.time*1000 : 0;
+  S.rockets=[]; S.blasts=[]; S.sparks=[]; S.floaters=[];
+  S.chainDepthMax=0; S.levelScore=0;
+  S.mode='play';
+  if(S.isBonus){
+    const b=$('bonus-banner');
+    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  }
+  renderHUD();
+}
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+function renderHUD(){
+  $('level-v').textContent = S.isBonus ? '★' : S.level;
+  $('score-v').textContent = S.score.toLocaleString();
+  const sh = $('shots'); sh.innerHTML='';
+  if(S.isBonus){
+    sh.innerHTML = '<span style="font-family:DotGothic16,monospace;font-size:15px;color:var(--gold)">撃ち放題!!</span>';
+  }else{
+    for(let i=0;i<S.shotsMax;i++){
+      const d=document.createElement('div');
+      d.className='shot'+(i>=S.shotsLeft?' used':'');
+      sh.appendChild(d);
+    }
+  }
+  if(S.isBonus){
+    const sec = Math.max(0, S.bonusTime/1000);
+    $('gauge-fill').style.width = (sec/S.bonusMax*100)+'%';
+    $('gauge-fill').style.background = 'linear-gradient(90deg,var(--gold),var(--red))';
+    $('gauge-text').textContent = sec.toFixed(1)+'s';
+  }else{
+    $('gauge-fill').style.background = '';
+    $('gauge-fill').style.width = Math.min(100, S.popped/S.target*100)+'%';
+    $('gauge-text').textContent = `${S.popped} / ${S.target}`;
+  }
+}
+
+function showCombo(n){
+  if(n<3) return;
+  const el=$('combo');
+  el.textContent = n+' RENSA!';
+  el.classList.remove('pop'); void el.offsetWidth;
+  el.classList.add('pop');
+}
+
+// ---------- input ----------
+function miniBurst(x,y){
+  const c = COLORS[Math.floor(Math.random()*3)];
+  S.blasts.push({x,y,r:0,max:16,c,life:0.7,boost:false});
+  const n = reduceMotion ? 4 : 9;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=0.8+Math.random()*1.8;
+    S.sparks.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-0.3,
+      life:.8, decay:0.035+Math.random()*0.03, c, r:0.8+Math.random()*1.2});
+  }
+}
+function launch(x,y){
+  if(S.mode!=='play') return;
+  if(!S.isBonus && S.shotsLeft<=0) return;
+  if(S.isBonus && S.bonusTime<=0) return;
+  if(!S.isBonus) S.shotsLeft--;
+  S.rockets.push({
+    x: W/2 + (Math.random()-.5)*40, y: H+10,
+    tx:x, ty:y, t:0,
+    c: COLORS[Math.floor(Math.random()*3)],
+  });
+  renderHUD();
+}
+cv.addEventListener('pointerdown', e=>{
+  startBGM();
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX-r.left, y = e.clientY-r.top;
+  miniBurst(x,y);
+  launch(x,y);
+});
+
+// ---------- explosion logic ----------
+const ROCKET_R = 84;
+function explode(x,y,color,depth,sameColorBoost,radiusOverride){
+  let radius;
+  if(radiusOverride !== undefined){
+    radius = radiusOverride;
+  }else{
+    radius = ROCKET_R;
+  }
+  if(sameColorBoost) radius *= 1.45;
+  radius *= S.blastScale;
+  S.blasts.push({x,y,r:0,max:radius,c:color,life:1,boost:sameColorBoost});
+  const n = reduceMotion? 14 : (26 + Math.min(depth*4,30));
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=1.5+Math.random()*4.2;
+    S.sparks.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-0.6,
+      life:1, decay:0.012+Math.random()*0.02, c:color, r:1+Math.random()*2});
+  }
+  S.flash = Math.min(S.flash+0.16,0.5);
+  S.shake = Math.min(S.shake + 2 + depth, 10);
+
+  for(const o of S.orbs){
+    if(!o.alive || o.fuse>=0) continue;
+    const dx=o.x-x, dy=o.y-y;
+    if(dx*dx+dy*dy < radius*radius){
+      o.fuse = 9 + Math.random()*5;
+      o.chainDepth = depth+1;
+      o.sameColor = (o.c===color);
+    }
+  }
+}
+
+function popOrb(o){
+  o.alive=false;
+  S.popped++;
+  let pts = 100 * o.chainDepth * (o.sameColor?2:1);
+  if(S.isBonus) pts *= 2;
+  S.score += pts; S.levelScore += pts;
+  S.chainDepthMax = Math.max(S.chainDepthMax, o.chainDepth);
+  S.floaters.push({x:o.x,y:o.y,t:0,txt:'+'+pts,c:o.sameColor?'#ffd166':o.c.hex});
+  showCombo(o.chainDepth);
+  playChainSfx(o.chainDepth);
+  const blastR = (30 + o.r*3.4) * Math.pow(0.96, o.chainDepth);
+  explode(o.x,o.y,o.c,o.chainDepth,o.sameColor,blastR);
+  renderHUD();
+}
+
+// ---------- level end ----------
+function checkEnd(){
+  if(S.mode!=='play') return;
+  const busy = S.rockets.length>0 || S.blasts.length>0 ||
+               S.orbs.some(o=>o.alive && o.fuse>=0);
+  if(busy) return;
+  if(S.isBonus){
+    if(S.bonusTime<=0 || !S.orbs.some(o=>o.alive)){
+      S.mode='resolving';
+      setTimeout(()=>showResult(true), 650);
+    }
+    return;
+  }
+  const cleared = S.popped >= S.target;
+  if(cleared || S.shotsLeft<=0){
+    S.mode='resolving';
+    setTimeout(()=>showResult(cleared), 650);
+  }
+}
+
+function showResult(cleared){
+  stopAllSfx(0.3);
+  const t=$('result-title'), st=$('result-stats'), b=$('btn-next');
+  if(S.isBonus){
+    t.textContent='祭りじゃ！'; t.className='result-big clear';
+    st.innerHTML =
+      `撃墜 ${S.popped}/${S.total}<br>最大連鎖 ${S.chainDepthMax}<br>` +
+      `BONUS SCORE <span class="c-gold">${S.levelScore.toLocaleString()}</span>`;
+    b.textContent='次の夜へ';
+    S.unlocked = Math.max(S.unlocked, S.level+1);
+  }else if(cleared){
+    const bonus = S.shotsLeft*500;
+    S.score += bonus;
+    t.textContent='大成功'; t.className='result-big clear';
+    st.innerHTML =
+      `撃墜 ${S.popped}/${S.total}<br>最大連鎖 ${S.chainDepthMax}<br>` +
+      (bonus?`残弾ボーナス <span class="c-gold">+${bonus}</span><br>`:'') +
+      `LEVEL SCORE ${ (S.levelScore+bonus).toLocaleString() }`;
+    b.textContent='次の夜へ';
+    S.unlocked = Math.max(S.unlocked, S.level+1);
+  }else{
+    t.textContent='不発'; t.className='result-big fail';
+    st.innerHTML = `撃墜 ${S.popped}/${S.target} 必要<br>FINAL SCORE ${S.score.toLocaleString()}`;
+    b.textContent='もう一度';
+  }
+  b.dataset.cleared = (S.isBonus||cleared)?'1':'0';
+  renderHUD();
+  $('ov-result').classList.add('show');
+}
+
+// ---------- stage select ----------
+function buildStageGrid(){
+  const grid = $('stage-grid'); grid.innerHTML='';
+  const count = visibleStageCount();
+  for(let i=1;i<=count;i++){
+    const btn=document.createElement('button');
+    const locked = i > S.unlocked;
+    btn.className='stage-node'
+      + (isBonusLv(i)?' bonus':'')
+      + (locked?' locked':'')
+      + (i===S.level && !locked?' cur':'');
+    btn.textContent = i;
+    btn.disabled = locked;
+    btn.setAttribute('aria-label', `ステージ${i}${isBonusLv(i)?'（ボーナス）':''}${locked?'：未解放':''}`);
+    if(!locked){
+      btn.addEventListener('click',()=>{
+        $('ov-stages').classList.remove('show');
+        S.level = i;
+        startLevel();
+      });
+    }
+    grid.appendChild(btn);
+  }
+}
+function openStages(from){
+  buildStageGrid();
+  $(from).classList.remove('show');
+  $('ov-stages').classList.add('show');
+  $('btn-stages-back').dataset.from = from;
+}
+function goHome(){
+  S.mode='idle';
+  ['ov-stages','ov-result'].forEach(id => $(id).classList.remove('show'));
+  $('ov-start').classList.add('show');
+}
+$('btn-stages').addEventListener('click',()=>openStages('ov-start'));
+$('btn-result-stages').addEventListener('click',()=>openStages('ov-result'));
+$('btn-stages-back').addEventListener('click',e=>{
+  $('ov-stages').classList.remove('show');
+  $(e.currentTarget.dataset.from || 'ov-start').classList.add('show');
+});
+$('btn-stages-home').addEventListener('click',goHome);
+$('btn-result-home').addEventListener('click',goHome);
+
+// ---------- settings ----------
+function applySliderUI(){
+  const slB = $('sl-bgm'), vlB = $('vl-bgm');
+  const slS = $('sl-sfx'), vlS = $('vl-sfx');
+  slB.value = settings.bgmVol; vlB.textContent = settings.bgmVol;
+  slS.value = settings.sfxVol; vlS.textContent = settings.sfxVol;
+  slB.style.setProperty('--p', settings.bgmVol + '%');
+  slS.style.setProperty('--p', settings.sfxVol + '%');
+}
+applySliderUI();
+let settingsReturnTo = null;
+$('btn-settings').addEventListener('click',()=>{
+  settingsReturnTo = ['ov-start','ov-stages','ov-result']
+    .find(id => $(id).classList.contains('show')) || null;
+  if(settingsReturnTo) $(settingsReturnTo).classList.remove('show');
+  applySliderUI();
+  $('ov-settings').classList.add('show');
+});
+$('btn-settings-close').addEventListener('click',()=>{
+  $('ov-settings').classList.remove('show');
+  if(settingsReturnTo) $(settingsReturnTo).classList.add('show');
+  settingsReturnTo = null;
+});
+$('sl-bgm').addEventListener('input',e=>{
+  settings.bgmVol = parseInt(e.target.value,10) || 0;
+  saveSettings(); applySliderUI(); applyBGMVolume();
+});
+$('sl-sfx').addEventListener('input',e=>{
+  settings.sfxVol = parseInt(e.target.value,10) || 0;
+  saveSettings(); applySliderUI(); applySfxVolume();
+});
+$('btn-settings-home').addEventListener('click',()=>{
+  $('ov-settings').classList.remove('show');
+  settingsReturnTo = null;
+  goHome();
+});
+
+$('btn-start').addEventListener('click',()=>{
+  startBGM();
+  $('ov-start').classList.remove('show');
+  S.level=1; S.score=0; startLevel();
+});
+$('btn-next').addEventListener('click',e=>{
+  $('ov-result').classList.remove('show');
+  if(e.currentTarget.dataset.cleared==='1'){
+    S.level = S.level + 1;
+  }else{
+    S.score -= S.levelScore;
+  }
+  nextClickCount++;
+  if(nextClickCount % 2 === 0){
+    showInterstitialIfReady();
+  }
+  startLevel();
+});
+
+// ---------- render helpers ----------
+function rgba(rgb,a){return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`}
+
+// ---------- main loop ----------
+let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min((now-last)/16.7, 2.5); last=now;
+
+  for(const st of S.stars){ st.tw += 0.02*st.sp*dt; }
+
+  for(const o of S.orbs){
+    if(!o.alive) continue;
+    o.phase += 0.03*dt;
+    o.x += (o.vx + Math.sin(o.phase)*0.18)*dt;
+    o.y += o.vy*dt;
+    if(o.x<-20) o.x=W+20; if(o.x>W+20) o.x=-20;
+    if(o.y<H*0.06) {o.y=H*0.06; o.vy=Math.abs(o.vy);}
+    if(o.y>H*0.78) {o.y=H*0.78; o.vy=-Math.abs(o.vy);}
+    if(o.fuse>=0){ o.fuse-=dt; if(o.fuse<=0) popOrb(o); }
+  }
+  for(let i=0;i<S.orbs.length;i++){
+    const a=S.orbs[i]; if(!a.alive) continue;
+    for(let j=i+1;j<S.orbs.length;j++){
+      const b=S.orbs[j]; if(!b.alive) continue;
+      const dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy;
+      if(d2>0.01 && d2 < 34*34){
+        const d=Math.sqrt(d2), f=(34-d)/34*0.02*dt;
+        const nx=dx/d, ny=dy/d;
+        a.vx-=nx*f; a.vy-=ny*f; b.vx+=nx*f; b.vy+=ny*f;
+      }
+    }
+  }
+
+  for(let i=S.rockets.length-1;i>=0;i--){
+    const r=S.rockets[i];
+    r.t += 0.028*dt;
+    const e = 1-Math.pow(1-Math.min(r.t,1),3);
+    r.cx = r.x+(r.tx-r.x)*e;
+    r.cy = r.y+(r.ty-r.y)*e;
+    if(Math.random()<0.7) S.sparks.push({x:r.cx,y:r.cy,vx:(Math.random()-.5)*.6,
+      vy:0.6+Math.random()*.8,life:.7,decay:0.04,c:r.c,r:1.2});
+    if(r.t>=1){
+      S.rockets.splice(i,1);
+      explode(r.tx,r.ty,r.c,1,false);
+    }
+  }
+
+  for(let i=S.blasts.length-1;i>=0;i--){
+    const b=S.blasts[i];
+    b.r += (b.max-b.r)*0.18*dt;
+    b.life -= 0.035*dt;
+    if(b.life<=0) S.blasts.splice(i,1);
+  }
+  for(let i=S.sparks.length-1;i>=0;i--){
+    const p=S.sparks[i];
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=0.045*dt;
+    p.life-=p.decay*dt;
+    if(p.life<=0) S.sparks.splice(i,1);
+  }
+  for(let i=S.floaters.length-1;i>=0;i--){
+    const f=S.floaters[i]; f.t+=0.016*dt;
+    if(f.t>=1) S.floaters.splice(i,1);
+  }
+  S.flash = Math.max(0, S.flash-0.03*dt);
+  S.shake = Math.max(0, S.shake-0.5*dt);
+
+  if(S.isBonus && S.mode==='play'){
+    S.bonusTime = Math.max(0, S.bonusTime - dt*16.7);
+    const sec = S.bonusTime/1000;
+    $('gauge-fill').style.width = (sec/S.bonusMax*100)+'%';
+    $('gauge-text').textContent = sec.toFixed(1)+'s';
+  }
+
+  checkEnd();
+
+  // --- draw ---
+  ctx.save();
+  if(S.shake>0 && !reduceMotion)
+    ctx.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#05030f'); g.addColorStop(.55,'#0d0a24');
+  g.addColorStop(.82,'#181034'); g.addColorStop(1,'#070512');
+  ctx.fillStyle=g; ctx.fillRect(-12,-12,W+24,H+24);
+
+  ctx.fillStyle='#cfd5ff';
+  for(const st of S.stars){
+    ctx.globalAlpha = 0.25 + 0.45*Math.abs(Math.sin(st.tw));
+    ctx.fillRect(st.x,st.y,st.r,st.r);
+  }
+  ctx.globalAlpha=1;
+
+  const wy = H*0.86;
+  const wg = ctx.createLinearGradient(0,wy,0,H);
+  wg.addColorStop(0,'rgba(40,30,90,.5)'); wg.addColorStop(1,'rgba(7,5,18,0)');
+  ctx.fillStyle=wg; ctx.fillRect(0,wy,W,H-wy);
+  ctx.strokeStyle='rgba(120,110,200,.22)';
+  ctx.beginPath(); ctx.moveTo(0,wy); ctx.lineTo(W,wy); ctx.stroke();
+
+  ctx.globalCompositeOperation='lighter';
+
+  for(const o of S.orbs){
+    if(!o.alive) continue;
+    const tw = 0.5 + 0.5*Math.sin(o.phase*o.twS);
+    const br = o.bright * (0.7 + 0.5*tw);
+    const ignited = o.fuse>=0;
+    const pul = 1 + 0.12*Math.sin(o.phase*2);
+    const rr = o.r*pul*(ignited?1.5:1);
+    const col = ignited ? o.c.rgb : o.rgb;
+    const grad = ctx.createRadialGradient(o.x,o.y,0,o.x,o.y,rr*3);
+    grad.addColorStop(0, rgba(col, ignited?0.95: Math.min(0.9, 0.45+br*0.5)));
+    grad.addColorStop(.35, rgba(col, 0.12+br*0.25));
+    grad.addColorStop(1, rgba(col,0));
+    ctx.fillStyle=grad;
+    ctx.beginPath(); ctx.arc(o.x,o.y,rr*3,0,7); ctx.fill();
+    ctx.fillStyle = ignited ? '#fff' : rgba(col, 0.5+br*0.5);
+    ctx.beginPath(); ctx.arc(o.x,o.y,rr*0.55,0,7); ctx.fill();
+    if(!ignited && br>0.85){
+      ctx.fillStyle = `rgba(255,255,255,${(br-0.85)*2.2*tw})`;
+      ctx.beginPath(); ctx.arc(o.x - rr*0.18, o.y - rr*0.2, rr*0.26,0,7); ctx.fill();
+    }
+  }
+
+  ctx.lineWidth=2;
+  for(const r of S.rockets){
+    if(r.cx===undefined) continue;
+    ctx.strokeStyle = rgba(r.c.rgb,0.7);
+    ctx.beginPath(); ctx.moveTo(r.cx, r.cy+16); ctx.lineTo(r.cx,r.cy); ctx.stroke();
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(r.cx,r.cy,2.4,0,7); ctx.fill();
+  }
+
+  for(const b of S.blasts){
+    const a = Math.max(b.life,0);
+    ctx.strokeStyle = rgba(b.c.rgb, a*0.9);
+    ctx.lineWidth = b.boost?3:2;
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.stroke();
+    if(b.boost){
+      ctx.strokeStyle = `rgba(255,209,102,${a*0.5})`;
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r*0.8,0,7); ctx.stroke();
+    }
+    const fg = ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,b.r);
+    fg.addColorStop(0, rgba(b.c.rgb, a*0.28));
+    fg.addColorStop(1, rgba(b.c.rgb, 0));
+    ctx.fillStyle=fg;
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.fill();
+  }
+
+  for(const p of S.sparks){
+    ctx.fillStyle = rgba(p.c.rgb, Math.max(p.life,0));
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill();
+  }
+
+  ctx.save();
+  ctx.translate(0, wy*2); ctx.scale(1,-1);
+  ctx.globalAlpha = 0.16;
+  for(const b of S.blasts){
+    if(b.y>wy) continue;
+    ctx.strokeStyle = rgba(b.c.rgb, Math.max(b.life,0)*0.8);
+    ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.stroke();
+  }
+  for(const o of S.orbs){
+    if(!o.alive) continue;
+    ctx.fillStyle = rgba(o.rgb, 0.3+o.bright*0.3);
+    ctx.beginPath(); ctx.arc(o.x,o.y,o.r*0.7,0,7); ctx.fill();
+  }
+  ctx.restore();
+
+  ctx.globalCompositeOperation='source-over';
+
+  ctx.textAlign='center';
+  ctx.font='700 14px "DotGothic16",monospace';
+  for(const f of S.floaters){
+    ctx.globalAlpha = 1-f.t;
+    ctx.fillStyle = f.c;
+    ctx.fillText(f.txt, f.x, f.y - f.t*34);
+  }
+  ctx.globalAlpha=1;
+
+  if(S.flash>0 && !reduceMotion){
+    ctx.fillStyle=`rgba(220,210,255,${S.flash*0.5})`;
+    ctx.fillRect(-12,-12,W+24,H+24);
+  }
+  ctx.restore();
+}
+requestAnimationFrame(frame);
+})();
+</script>
+<script>
+const AD_BANNER_ID = 'ca-app-pub-1615601076718034/7595619251';
+const AD_INTERSTITIAL_ID = 'ca-app-pub-1615601076718034/5057380975';
+let adMobReady = false;
+let interstitialReady = false;
+let nextClickCount = 0;
+
+async function prepareInterstitial() {
+  if (typeof Capacitor === 'undefined' || !Capacitor.isNativePlatform()) return;
+  const AdMob = Capacitor.Plugins.AdMob;
+  if (!AdMob) return;
+  try {
+    await AdMob.prepareInterstitial({ adId: AD_INTERSTITIAL_ID });
+    interstitialReady = true;
+  } catch (e) {
+    interstitialReady = false;
+    console.warn('[AdMob] prepareInterstitial:', e);
+  }
+}
+
+async function showInterstitialIfReady() {
+  if (!adMobReady || !interstitialReady) return;
+  const AdMob = Capacitor.Plugins.AdMob;
+  try {
+    await AdMob.showInterstitial();
+  } catch (e) {
+    console.warn('[AdMob] showInterstitial:', e);
+  } finally {
+    interstitialReady = false;
+    prepareInterstitial();
+  }
+}
+
+(async function initAdMob() {
+  if (typeof Capacitor === 'undefined' || !Capacitor.isNativePlatform()) return;
+  const AdMob = Capacitor.Plugins.AdMob;
+  if (!AdMob) { console.warn('[AdMob] プラグインが見つかりません'); return; }
+
+  try {
+    await AdMob.initialize({ requestTrackingAuthorization: true });
+    adMobReady = true;
+
+    document.documentElement.style.setProperty('--ad-height', '50px');
+    await AdMob.showBanner({
+      adId: AD_BANNER_ID,
+      adSize: 'BANNER',
+      position: 'BOTTOM_CENTER',
+      margin: 0,
+    });
+    AdMob.addListener('bannerAdFailedToLoad', () => {
+      document.documentElement.style.setProperty('--ad-height', '0px');
+    });
+
+    prepareInterstitial();
+  } catch (e) {
+    document.documentElement.style.setProperty('--ad-height', '0px');
+    console.warn('[AdMob] エラー:', e);
+  }
+})();
+</script>
+</body>
+</html>
