@@ -131,10 +131,10 @@
   .c-blue{color:var(--blue)} .c-red{color:var(--red)} .c-purple{color:var(--purple)} .c-gold{color:var(--gold)}
   .btn{
     font-family:'Zen Kaku Gothic New',sans-serif;font-weight:700;
-    font-size:15px;letter-spacing:.3em;text-indent:.3em;
+    font-size:15px;letter-spacing:.2em;text-indent:.2em;
     color:var(--ink);background:transparent;cursor:pointer;
     border:1px solid rgba(176,107,255,.55);border-radius:999px;
-    padding:14px 44px;position:relative;overflow:hidden;
+    padding:11px 22px;position:relative;overflow:hidden;
     transition:box-shadow .3s,border-color .3s,transform .15s;
   }
   .btn:hover{border-color:var(--blue);box-shadow:0 0 24px rgba(77,216,255,.45),inset 0 0 18px rgba(77,216,255,.12)}
@@ -213,8 +213,17 @@
   .stage-node.locked:hover{transform:none;box-shadow:none}
   .stage-node.cur{box-shadow:0 0 22px rgba(255,209,102,.7);border-color:var(--gold)}
   @keyframes ringSpin{to{transform:rotate(360deg)}}
-  .btn.ghost{border-color:rgba(141,134,184,.4);font-size:12px;padding:10px 30px}
-  .btn-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .btn.ghost{border-color:rgba(141,134,184,.4);font-size:12px;padding:9px 14px;letter-spacing:.1em;text-indent:.1em}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+  /* ---------- debug badge ---------- */
+  #debug-badge{
+    display:none;
+    position:fixed;right:20px;bottom:calc(22px + var(--ad-height));z-index:9999;
+    width:4px;height:4px;pointer-events:none;
+    background:#fff;opacity:.55;
+    transform:rotate(45deg);
+  }
 
   /* ---------- bonus banner ---------- */
   #bonus-banner{
@@ -297,6 +306,7 @@
 </style>
 </head>
 <body>
+<div id="debug-badge"></div>
 <div id="stage">
   <canvas id="cv"></canvas>
 
@@ -320,7 +330,12 @@
   <div id="combo"></div>
   <div id="bonus-banner">BONUS 乱れ打ち</div>
 
-  <button id="btn-settings" aria-label="設定">⚙</button>
+  <button id="btn-settings" aria-label="設定">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
 
   <!-- start screen -->
   <div class="overlay show" id="ov-start">
@@ -339,6 +354,7 @@
       <button class="btn ghost" id="btn-stages">ステージ一覧</button>
     </div>
     <div class="hint">ヒント：大玉のそばに同色が集まる瞬間が最大のチャンス。</div>
+    <div class="hint" id="highscore-display" style="color:var(--gold);margin-top:2px"></div>
   </div>
 
   <!-- stage select -->
@@ -395,7 +411,6 @@ let W=0, H=0, DPR=1;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- audio ----------
-// 設定 (localStorageで永続化) — 0〜100の音量
 const settings = {
   bgmVol: Math.max(0, Math.min(100, parseInt(localStorage.getItem('opt.bgmVol') ?? '45', 10) || 0)),
   sfxVol: Math.max(0, Math.min(100, parseInt(localStorage.getItem('opt.sfxVol') ?? '80', 10) || 0)),
@@ -405,150 +420,63 @@ function saveSettings(){
   localStorage.setItem('opt.sfxVol', String(settings.sfxVol));
 }
 
-// BGM: HTMLAudioElement (ループ再生)
-const bgm = new Audio('Midnight_Matsuri.mp3');
-bgm.preload = 'auto';
-bgm.loop = true;
-bgm.volume = settings.bgmVol / 100;
-bgm.setAttribute('playsinline','');
-bgm.setAttribute('webkit-playsinline','');
-bgm.load();
+// ネイティブ音声 (WKScriptMessageHandler 経由)
+function postAudio(data){
+  try {
+    window.webkit.messageHandlers.audio.postMessage(data);
+  } catch(e) {}
+}
 
-// SFX: Web Audio API (低レイテンシ)
-let audioCtx = null;
-let sfxGain = null;
-const sfxBuffers = {};
-let audioUnlocked = false;
 let audioStarted = false;
 
-function initAudioCtx(){
-  if(audioCtx) return;
-  try{
-    const AC = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new AC();
-    sfxGain = audioCtx.createGain();
-    sfxGain.gain.value = settings.sfxVol / 100;
-    sfxGain.connect(audioCtx.destination);
-    loadSfxBuffer('one', 'hanabi_one.mp3');
-    loadSfxBuffer('rensa', 'hanabi_rensa.mp3');
-  }catch(_){ audioCtx = null; }
+function startBGM(){
+  if(audioStarted) return;
+  audioStarted = true;
+  postAudio({cmd:'playBGM', filename:'Midnight_Matsuri.mp3'});
+  postAudio({cmd:'setBGMVolume', volume: settings.bgmVol / 100});
 }
-function loadSfxBuffer(name, url){
-  fetch(url)
-    .then(r => r.arrayBuffer())
-    .then(ab => audioCtx.decodeAudioData(ab,
-      buf => { sfxBuffers[name] = buf; },
-      _ => {}))
-    .catch(()=>{});
+function applyBGMVolume(){
+  postAudio({cmd:'setBGMVolume', volume: settings.bgmVol / 100});
 }
-function playSfx(name){
-  if(!audioCtx || !sfxBuffers[name] || settings.sfxVol <= 0) return null;
-  if(audioCtx.state === 'suspended') audioCtx.resume();
-  const src = audioCtx.createBufferSource();
-  src.buffer = sfxBuffers[name];
-  const gain = audioCtx.createGain();
-  gain.gain.value = 1;
-  src.connect(gain).connect(sfxGain);
-  src.start(0);
-  return {src, gain};
-}
-function fadeOutSfxNode(node, durationSec){
-  if(!node || !audioCtx) return;
-  try{
-    const now = audioCtx.currentTime;
-    const cur = node.gain.gain.value;
-    node.gain.gain.cancelScheduledValues(now);
-    node.gain.gain.setValueAtTime(cur, now);
-    node.gain.gain.linearRampToValueAtTime(0.0001, now + durationSec);
-    setTimeout(()=>{ try{ node.src.stop(); }catch(_){ } }, durationSec*1000 + 60);
-  }catch(_){}
+function applySfxVolume(){
+  postAudio({cmd:'setSFXVolume', volume: settings.sfxVol / 100});
 }
 
-// 連鎖検出: 5発以上消えたら「rensa」に切替、それ未満は「one」のみ
+// 連鎖SFX検出 (5発以上で「rensa」に切替)
 let chainPopCount = 0;
 let chainEndTimer = null;
-let currentOneNode = null;
-let currentRensaNode = null;
-const CHAIN_WINDOW_MS = 500;
-const RENSA_THRESHOLD = 5;
-const ONE_FADE_FAST = 0.05;
-const RENSA_FADE_OUT = 0.45;
+let currentChainSfx = null;
 
 function playChainSfx(){
+  if(settings.sfxVol <= 0) return;
   chainPopCount++;
   if(chainPopCount === 1){
-    currentOneNode = playSfx('one');
-  }else if(chainPopCount === RENSA_THRESHOLD){
-    if(currentOneNode){ fadeOutSfxNode(currentOneNode, ONE_FADE_FAST); currentOneNode = null; }
-    if(currentRensaNode){ fadeOutSfxNode(currentRensaNode, ONE_FADE_FAST); }
-    currentRensaNode = playSfx('rensa');
+    currentChainSfx = 'hanabi_one';
+    postAudio({cmd:'playSFX', name:'hanabi_one'});
+  } else if(chainPopCount === 5){
+    postAudio({cmd:'stopSFX', name:'hanabi_one', fadeDuration:0.05});
+    currentChainSfx = 'hanabi_rensa';
+    postAudio({cmd:'playSFX', name:'hanabi_rensa'});
   }
   clearTimeout(chainEndTimer);
   chainEndTimer = setTimeout(()=>{
     chainPopCount = 0;
-    currentOneNode = null;
-    if(currentRensaNode){
-      fadeOutSfxNode(currentRensaNode, RENSA_FADE_OUT);
-      currentRensaNode = null;
+    if(currentChainSfx === 'hanabi_rensa'){
+      postAudio({cmd:'stopSFX', name:'hanabi_rensa', fadeDuration:0.45});
     }
-  }, CHAIN_WINDOW_MS);
+    currentChainSfx = null;
+  }, 500);
 }
-
-// ステージ切替などで全SFXを止める
 function stopAllSfx(fadeSec){
-  const d = fadeSec ?? 0.2;
-  if(currentOneNode){ fadeOutSfxNode(currentOneNode, d); currentOneNode = null; }
-  if(currentRensaNode){ fadeOutSfxNode(currentRensaNode, d); currentRensaNode = null; }
   clearTimeout(chainEndTimer);
   chainPopCount = 0;
+  currentChainSfx = null;
+  postAudio({cmd:'stopAllSFX', fadeDuration: fadeSec ?? 0.2});
 }
 
-function applyBGMVolume(){
-  bgm.volume = settings.bgmVol / 100;
-  if(settings.bgmVol === 0){
-    try{ bgm.pause(); }catch(_){}
-  }else if(audioStarted && bgm.paused){
-    const p = bgm.play(); if(p && p.catch) p.catch(()=>{});
-  }
-}
-function applySfxVolume(){
-  if(sfxGain) sfxGain.gain.value = settings.sfxVol / 100;
-}
-
-function startBGM(){
-  if(settings.bgmVol <= 0) return;
-  if(audioStarted){
-    if(bgm.paused){
-      const p = bgm.play(); if(p && p.catch) p.catch(()=>{});
-    }
-    return;
-  }
-  audioStarted = true;
-  bgm.muted = false;
-  try{ bgm.currentTime = 0; }catch(_){}
-  const p = bgm.play();
-  if(p && p.catch) p.catch(()=>{ audioStarted = false; });
-}
-
-// iOSオーディオロック解除: AudioContext起動 + BGMも一度muteで触る
-function unlockAudio(){
-  if(audioUnlocked) return;
-  audioUnlocked = true;
-  initAudioCtx();
-  if(audioCtx && audioCtx.state === 'suspended'){
-    audioCtx.resume().catch(()=>{});
-  }
-  try{
-    bgm.muted = true;
-    const p = bgm.play();
-    if(p && p.then){
-      p.then(()=>{ bgm.pause(); bgm.currentTime = 0; bgm.muted = false; })
-       .catch(()=>{ bgm.muted = false; });
-    }
-  }catch(_){}
-}
+// 初回タップでBGM開始
 function firstInteractionHandler(){
-  unlockAudio();
+  startBGM();
   ['pointerdown','touchstart','click','keydown'].forEach(ev =>
     document.removeEventListener(ev, firstInteractionHandler, true));
 }
@@ -572,8 +500,10 @@ const COLORS = [
 
 // ---------- state ----------
 const S = {
-  mode:'idle',          // idle | play | resolving | over
-  level:1, score:0, unlocked:1,
+  mode:'idle',
+  level:1, score:0,
+  unlocked: Math.max(1, parseInt(localStorage.getItem('save.unlocked') ?? '1', 10) || 1),
+  highScore: parseInt(localStorage.getItem('save.highScore') ?? '0', 10) || 0,
   shotsMax:3, shotsLeft:3,
   isBonus:false, bonusTime:0, bonusMax:1, blastScale:1,
   orbs:[], rockets:[], blasts:[], sparks:[], floaters:[], stars:[],
@@ -582,7 +512,14 @@ const S = {
   flash:0, shake:0,
 };
 const isBonusLv = lv => lv % 4 === 0;
-function visibleStageCount(){ return Math.max(20, S.unlocked + 12); }
+function visibleStageCount(){ return 50; }
+function saveProgress(){
+  localStorage.setItem('save.unlocked', String(S.unlocked));
+  if(S.score > S.highScore){
+    S.highScore = S.score;
+    localStorage.setItem('save.highScore', String(S.highScore));
+  }
+}
 
 // ---------- stars ----------
 function makeStars(){
@@ -806,6 +743,7 @@ function showResult(cleared){
       `BONUS SCORE <span class="c-gold">${S.levelScore.toLocaleString()}</span>`;
     b.textContent='次の夜へ';
     S.unlocked = Math.max(S.unlocked, S.level+1);
+    saveProgress();
   }else if(cleared){
     const bonus = S.shotsLeft*500;
     S.score += bonus;
@@ -816,6 +754,7 @@ function showResult(cleared){
       `LEVEL SCORE ${ (S.levelScore+bonus).toLocaleString() }`;
     b.textContent='次の夜へ';
     S.unlocked = Math.max(S.unlocked, S.level+1);
+    saveProgress();
   }else{
     t.textContent='不発'; t.className='result-big fail';
     st.innerHTML = `撃墜 ${S.popped}/${S.target} 必要<br>FINAL SCORE ${S.score.toLocaleString()}`;
@@ -844,6 +783,7 @@ function buildStageGrid(){
       btn.addEventListener('click',()=>{
         $('ov-stages').classList.remove('show');
         S.level = i;
+        S.score = 0;
         startLevel();
       });
     }
@@ -860,6 +800,11 @@ function goHome(){
   S.mode='idle';
   ['ov-stages','ov-result'].forEach(id => $(id).classList.remove('show'));
   $('ov-start').classList.add('show');
+  updateHighscoreDisplay();
+}
+function updateHighscoreDisplay(){
+  const el = $('highscore-display');
+  if(el) el.textContent = S.highScore > 0 ? 'BEST ★ '+S.highScore.toLocaleString() : '';
 }
 $('btn-stages').addEventListener('click',()=>openStages('ov-start'));
 $('btn-result-stages').addEventListener('click',()=>openStages('ov-result'));
@@ -918,10 +863,6 @@ $('btn-next').addEventListener('click',e=>{
     S.level = S.level + 1;
   }else{
     S.score -= S.levelScore;
-  }
-  nextClickCount++;
-  if(nextClickCount % 2 === 0){
-    showInterstitialIfReady();
   }
   startLevel();
 });
@@ -1113,39 +1054,70 @@ function frame(now){
   }
   ctx.restore();
 }
+// 起動時ハイスコア表示
+updateHighscoreDisplay();
 requestAnimationFrame(frame);
 })();
 </script>
+<script src="debug-config.js" onerror="void 0"></script>
 <script>
 const AD_BANNER_ID = 'ca-app-pub-1615601076718034/7595619251';
-const AD_INTERSTITIAL_ID = 'ca-app-pub-1615601076718034/5057380975';
-let adMobReady = false;
-let interstitialReady = false;
-let nextClickCount = 0;
 
-async function prepareInterstitial() {
-  if (typeof Capacitor === 'undefined' || !Capacitor.isNativePlatform()) return;
-  const AdMob = Capacitor.Plugins.AdMob;
-  if (!AdMob) return;
-  try {
-    await AdMob.prepareInterstitial({ adId: AD_INTERSTITIAL_ID });
-    interstitialReady = true;
-  } catch (e) {
-    interstitialReady = false;
-    console.warn('[AdMob] prepareInterstitial:', e);
+// debug-config.js の設定読み込み（git 管理外）
+const _debugCfg = window.__DEBUG_CONFIG__;
+const _vendorIds   = _debugCfg?.VENDOR_IDS   ?? [];  // デバッグ端末の identifierForVendor UUID
+const _testDeviceIds = _debugCfg?.TEST_DEVICE_IDS ?? []; // AdMob テスト端末ID
+
+// ネイティブ(AppDelegate)が Vendor ID を注入するまで待つ Promise（最大 1.5 秒）
+let _resolveIsDebugDevice;
+const _isDebugDevicePromise = new Promise(resolve => {
+  _resolveIsDebugDevice = resolve;
+  setTimeout(() => resolve(false), 1500);
+});
+
+// ネイティブ(DeviceInfoHandler)が evaluateJavaScript で呼ぶコールバック
+window.__initDebugBadge__ = function(vendorId) {
+  const isDebug = _vendorIds.includes(vendorId);
+  if (isDebug) {
+    document.getElementById('debug-badge').style.display = 'block';
+    console.log('[Debug] デバッグモード有効 — AdMob テストモード');
   }
+  _resolveIsDebugDevice(isDebug);
+};
+
+// JS 側の準備ができたタイミングでネイティブに UUID を要求（タイミング問題を回避）
+try {
+  window.webkit.messageHandlers.deviceInfo.postMessage({});
+} catch(e) {
+  // ネイティブ環境外（ブラウザ等）は即 false で解決
+  _resolveIsDebugDevice(false);
 }
 
-async function showInterstitialIfReady() {
-  if (!adMobReady || !interstitialReady) return;
-  const AdMob = Capacitor.Plugins.AdMob;
+let adMobReady = false;
+
+function waitForAppActive() {
+  if (document.visibilityState === 'visible') return Promise.resolve();
+  return new Promise((resolve) => {
+    const handler = () => {
+      if (document.visibilityState === 'visible') {
+        document.removeEventListener('visibilitychange', handler);
+        resolve();
+      }
+    };
+    document.addEventListener('visibilitychange', handler);
+  });
+}
+
+async function requestATTIfNeeded(AdMob) {
   try {
-    await AdMob.showInterstitial();
+    const status = await AdMob.trackingAuthorizationStatus();
+    if (status && status.status === 'notDetermined') {
+      await waitForAppActive();
+      await new Promise((r) => setTimeout(r, 300));
+      await AdMob.requestTrackingAuthorization();
+    }
   } catch (e) {
-    console.warn('[AdMob] showInterstitial:', e);
-  } finally {
-    interstitialReady = false;
-    prepareInterstitial();
+    console.warn('[AdMob] ATT リクエスト失敗:', e);
   }
 }
 
@@ -1154,8 +1126,16 @@ async function showInterstitialIfReady() {
   const AdMob = Capacitor.Plugins.AdMob;
   if (!AdMob) { console.warn('[AdMob] プラグインが見つかりません'); return; }
 
+  // デバッグ端末か判定（ネイティブの Vendor ID 注入を待機）
+  const isDebugDevice = await _isDebugDevicePromise;
+
   try {
-    await AdMob.initialize({ requestTrackingAuthorization: true });
+    await requestATTIfNeeded(AdMob);
+
+    await AdMob.initialize({
+      requestTrackingAuthorization: true,
+      testingDevices: isDebugDevice ? _testDeviceIds : [],
+    });
     adMobReady = true;
 
     document.documentElement.style.setProperty('--ad-height', '50px');
@@ -1169,7 +1149,6 @@ async function showInterstitialIfReady() {
       document.documentElement.style.setProperty('--ad-height', '0px');
     });
 
-    prepareInterstitial();
   } catch (e) {
     document.documentElement.style.setProperty('--ad-height', '0px');
     console.warn('[AdMob] エラー:', e);
@@ -1178,3 +1157,4 @@ async function showInterstitialIfReady() {
 </script>
 </body>
 </html>
+

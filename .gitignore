@@ -27,3 +27,4 @@ lerna-debug.log*
 .DS_Store
 .next
 App/Pods/
+**/debug-config.js
