@@ -2,6 +2,8 @@ import UIKit
 import WebKit
 import Capacitor
 import GoogleMobileAds
+import AdSupport
+import AppTrackingTransparency
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -24,8 +26,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         ucc.add(audioManager, name: "audio")
         ucc.add(deviceInfoHandler, name: "deviceInfo")
         handlersRegistered = true
-        let vendorID = UIDevice.current.identifierForVendor?.uuidString ?? ""
-        print("[DebugBadge] Vendor ID: \(vendorID)")
+        let identifier = ATTrackingManager.trackingAuthorizationStatus == .authorized
+            ? ASIdentifierManager.shared().advertisingIdentifier.uuidString
+            : (UIDevice.current.identifierForVendor?.uuidString ?? "")
+        print("[DebugBadge] Identifier: \(identifier)")
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
@@ -50,11 +54,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 // JS から window.webkit.messageHandlers.deviceInfo.postMessage({}) で呼ばれる
-// identifierForVendor を evaluateJavaScript 経由で返す
+// ATT 許可時は IDFA、それ以外は identifierForVendor を返す
 private final class DeviceInfoHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        let uuid = UIDevice.current.identifierForVendor?.uuidString ?? ""
-        let js = "window.__initDebugBadge__ && window.__initDebugBadge__('\(uuid)')"
+        let identifier = ATTrackingManager.trackingAuthorizationStatus == .authorized
+            ? ASIdentifierManager.shared().advertisingIdentifier.uuidString
+            : (UIDevice.current.identifierForVendor?.uuidString ?? "")
+        let js = "window.__initDebugBadge__ && window.__initDebugBadge__('\(identifier)')"
         message.webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 }

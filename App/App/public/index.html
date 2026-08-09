@@ -1066,7 +1066,6 @@ const AD_BANNER_ID = 'ca-app-pub-1615601076718034/7595619251';
 // debug-config.js の設定読み込み（git 管理外）
 const _debugCfg = window.__DEBUG_CONFIG__;
 const _vendorIds   = _debugCfg?.VENDOR_IDS   ?? [];  // デバッグ端末の identifierForVendor UUID
-const _testDeviceIds = _debugCfg?.TEST_DEVICE_IDS ?? []; // AdMob テスト端末ID
 
 // ネイティブ(AppDelegate)が Vendor ID を注入するまで待つ Promise（最大 1.5 秒）
 let _resolveIsDebugDevice;
@@ -1134,20 +1133,21 @@ async function requestATTIfNeeded(AdMob) {
 
     await AdMob.initialize({
       requestTrackingAuthorization: true,
-      testingDevices: isDebugDevice ? _testDeviceIds : [],
     });
     adMobReady = true;
 
-    document.documentElement.style.setProperty('--ad-height', '50px');
-    await AdMob.showBanner({
-      adId: AD_BANNER_ID,
-      adSize: 'BANNER',
-      position: 'BOTTOM_CENTER',
-      margin: 0,
-    });
-    AdMob.addListener('bannerAdFailedToLoad', () => {
-      document.documentElement.style.setProperty('--ad-height', '0px');
-    });
+    if (!isDebugDevice) {
+      document.documentElement.style.setProperty('--ad-height', '50px');
+      await AdMob.showBanner({
+        adId: AD_BANNER_ID,
+        adSize: 'BANNER',
+        position: 'BOTTOM_CENTER',
+        margin: 0,
+      });
+      AdMob.addListener('bannerAdFailedToLoad', () => {
+        document.documentElement.style.setProperty('--ad-height', '0px');
+      });
+    }
 
   } catch (e) {
     document.documentElement.style.setProperty('--ad-height', '0px');
